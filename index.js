@@ -1,9 +1,105 @@
+require("dotenv").config();
+
 const express = require("express");
+const Alexa = require("ask-sdk-core");
+const { ExpressAdapter } = require("ask-sdk-express-adapter");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+// Start
+const LaunchRequestHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) === "LaunchRequest";
+    },
+    handle(handlerInput) {
+        return handlerInput.responseBuilder
+            .speak("Willkommen bei deinem SoundCloud Musikassistenten. Was möchtest du hören?")
+            .reprompt("Du kannst zum Beispiel sagen: Spiele meine Likes.")
+            .getResponse();
+    }
+};
+
+// Likes
+const PlayLikesIntentHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest"
+            && Alexa.getIntentName(handlerInput.requestEnvelope) === "PlayLikesIntent";
+    },
+    handle(handlerInput) {
+        return handlerInput.responseBuilder
+            .speak("Deine SoundCloud Likes sind noch nicht mit der Wiedergabe verbunden.")
+            .getResponse();
+    }
+};
+
+// Einzelnen Titel suchen
+const PlayTrackIntentHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest"
+            && Alexa.getIntentName(handlerInput.requestEnvelope) === "PlayTrackIntent";
+    },
+    handle(handlerInput) {
+        const track = Alexa.getSlotValue(handlerInput.requestEnvelope, "trackQuery");
+
+        return handlerInput.responseBuilder
+            .speak(`Du möchtest ${track || "einen Titel"} hören. Die SoundCloud Wiedergabe ist noch nicht eingerichtet.`)
+            .getResponse();
+    }
+};
+
+// Stop
+const StopIntentHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest"
+            && ["AMAZON.StopIntent", "AMAZON.CancelIntent"].includes(
+                Alexa.getIntentName(handlerInput.requestEnvelope)
+            );
+    },
+    handle(handlerInput) {
+        return handlerInput.responseBuilder
+            .speak("Auf Wiedersehen!")
+            .getResponse();
+    }
+};
+
+// Hilfe
+const HelpIntentHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) === "IntentRequest"
+            && Alexa.getIntentName(handlerInput.requestEnvelope) === "AMAZON.HelpIntent";
+    },
+    handle(handlerInput) {
+        return handlerInput.responseBuilder
+            .speak("Du kannst sagen: Spiele meine Likes oder spiele einen bestimmten Song.")
+            .getResponse();
+    }
+};
+
+const ErrorHandler = {
+    canHandle() {
+        return true;
+    },
+    handle(handlerInput, error) {
+        console.error("Alexa Fehler:", error);
+        return handlerInput.responseBuilder
+            .speak("Entschuldigung, es ist ein Fehler aufgetreten.")
+            .getResponse();
+    }
+};
+
+const skill = Alexa.SkillBuilders.custom()
+    .addRequestHandlers(
+        LaunchRequestHandler,
+        PlayLikesIntentHandler,
+        PlayTrackIntentHandler,
+        StopIntentHandler,
+        HelpIntentHandler
+    )
+    .addErrorHandlers(ErrorHandler)
+    .create();
+
+const adapter = new ExpressAdapter(skill, false, false);
 
 app.get("/", (req, res) => {
     res.send("SoundCloud Alexa Skill Server läuft!");
@@ -19,6 +115,8 @@ app.get("/status", (req, res) => {
     });
 });
 
+adapter.getRequestHandlers(app, "/");
+
 app.listen(PORT, () => {
-   console.log(`Server läuft auf Port ${PORT}`);
+       console.log(`Server läuft auf http://localhost:${PORT}`);
 });
