@@ -132,7 +132,17 @@ app.get("/status", async (req, res) => {
 });
        
 app.post("/", adapter.getRequestHandlers());
-
+pool.query(`
+    CREATE TABLE IF NOT EXISTS soundcloud_tokens (
+        id INTEGER PRIMARY KEY,
+        access_token TEXT NOT NULL,
+        refresh_token TEXT NOT NULL,
+        expires_at BIGINT NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+`)
+.then(() => console.log("SoundCloud Token-Tabelle bereit"))
+.catch(error => console.error("Datenbankfehler:", error));
 app.listen(PORT, () => {
        console.log(`Server läuft auf http://localhost:${PORT}`);
 });
