@@ -202,17 +202,6 @@ async function getTrackStream(track, accessToken) {
         accessToken
     );
 
-    console.log("[STREAM DEBUG] Verfügbare Streams:", {
-        hasHlsAac160: Boolean(streams.hls_aac_160_url),
-        transcodings: Array.isArray(streams.transcodings)
-            ? streams.transcodings.map(item => ({
-                protocol: item.format?.protocol,
-                mimeType: item.format?.mime_type,
-                hasUrl: Boolean(item.url)
-            }))
-            : []
-    });
-
     let streamUrl = streams.hls_aac_160_url;
 
     if (!streamUrl && Array.isArray(streams.transcodings)) {
@@ -230,25 +219,38 @@ async function getTrackStream(track, accessToken) {
         throw new Error("Kein geeigneter HLS-Stream verfügbar.");
     }
 
-    console.log("[STREAM DEBUG] Gewählter Stream:", {
-        protocol: streamUrl.startsWith("https://") ? "HTTPS" : "OTHER",
-        hostname: (() => {
-            try {
-                return new URL(streamUrl).hostname;
-            } catch {
-                return "INVALID URL";
-            }
-        })(),
-        extension: (() => {
-            try {
-                return new URL(streamUrl).pathname.split(".").pop();
-            } catch {
-                return "UNKNOWN";
-            }
-        })()
+    console.log("[STREAM] Löse SoundCloud-Stream auf.");
+
+    const streamResponse = await fetch(streamUrl, {
+        method: "GET",
+        headers: {
+            "Authorization": `OAuth ${accessToken}`,
+            "Accept": "*/*"
+        },
+        redirect: "follow"
     });
 
-    return streamUrl;
+    const finalUrl = streamResponse.url;
+
+    console.log("[STREAM] Auflösungsergebnis:", {
+        status: streamResponse.status,
+        contentType: streamResponse.headers.get("content-type"),
+        hostname: new URL(finalUrl).hostname
+    });
+
+    await streamResponse.body?.cancel();
+
+    if (!streamResponse.ok) {
+        throw new Error(
+            `SoundCloud Stream-Auflösung fehlgeschlagen: ${streamResponse.status}`
+        );
+    }
+
+    if (new URL(finalUrl).hostname === "api.soundcloud.com") {
+        throw new Error("SoundCloud hat keine CDN-Adresse geliefert.");
+    }
+
+    return finalUrl;
 }
 
 function normalizeTracks(data) {
