@@ -293,7 +293,7 @@ async function getLinkedAccessToken(handlerInput) {
 // MUSIKWIEDERGABE
 // =====================================================
 
-async function playTrack(handlerInput, track) {
+async function playTrack(handlerInput, track, resolvedStreamUrl = null) {
     const accessToken = await getLinkedAccessToken(handlerInput);
 
     if (!accessToken) {
@@ -303,7 +303,7 @@ async function playTrack(handlerInput, track) {
     }
 
     const soundcloudToken = await getSoundCloudToken();
-    const streamUrl = await getTrackStream(track, soundcloudToken);
+   const streamUrl = resolvedStreamUrl || await getTrackStream(track, soundcloudToken);
 
     const title = track.title || "Unbekannter Titel";
     const artist = track.user?.username || "SoundCloud";
