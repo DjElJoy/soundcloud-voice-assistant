@@ -579,6 +579,7 @@ const skill = Alexa.SkillBuilders.custom()
         AudioPlaybackFinishedHandler,
         AudioPlaybackFailedHandler,
         SystemExceptionHandler
+        FallbackIntentHandler,
     )
     .addErrorHandlers(ErrorHandler)
     .create();
