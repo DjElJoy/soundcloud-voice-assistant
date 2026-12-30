@@ -8,7 +8,6 @@ const { ExpressAdapter } = require("ask-sdk-express-adapter");
 
 const app = express();
 
-
 const PORT = process.env.PORT || 3000;
 const BASE_URL = "https://soundcloud-voice-assistant.onrender.com";
 const SOUNDCLOUD_REDIRECT_URI = `${BASE_URL}/auth/callback`;
@@ -17,6 +16,38 @@ const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: { rejectUnauthorized: false }
 });
+
+// =====================================================
+// DIAGNOSE: Eingehende HTTP-Anfragen protokollieren
+// =====================================================
+
+app.use((req, res, next) => {
+    const timestamp = new Date().toISOString();
+
+    console.log("[HTTP REQUEST]", JSON.stringify({
+        timestamp,
+        method: req.method,
+        path: req.path,
+        queryParameterNames: Object.keys(req.query || {}),
+        contentType: req.headers["content-type"] || null,
+        userAgent: req.headers["user-agent"] || null
+    }));
+
+    res.on("finish", () => {
+        console.log("[HTTP RESPONSE]", JSON.stringify({
+            timestamp: new Date().toISOString(),
+            method: req.method,
+            path: req.path,
+            status: res.statusCode
+        }));
+    });
+
+    next();
+});
+
+// =====================================================
+// HILFSFUNKTIONEN
+// =====================================================
 
 function hash(value) {
     return crypto.createHash("sha256").update(value).digest("hex");
@@ -65,11 +96,13 @@ function getAllowedRedirects() {
 
 function checkBasicAuth(req) {
     const header = req.headers.authorization || "";
+
     if (!header.startsWith("Basic ")) return false;
 
     try {
         const decoded = Buffer.from(header.slice(6), "base64").toString();
         const separator = decoded.indexOf(":");
+
         if (separator < 0) return false;
 
         const clientId = decoded.slice(0, separator);
@@ -81,6 +114,10 @@ function checkBasicAuth(req) {
         return false;
     }
 }
+
+// =====================================================
+// SOUNDCLOUD API
+// =====================================================
 
 async function soundcloudRequest(path, accessToken) {
     const response = await fetch(`https://api.soundcloud.com${path}`, {
@@ -184,11 +221,17 @@ async function getTrackStream(track, accessToken) {
 
 function normalizeTracks(data) {
     if (Array.isArray(data)) return data;
+
     if (Array.isArray(data.collection)) {
         return data.collection.map(item => item.track || item);
     }
+
     return [];
 }
+
+// =====================================================
+// ALEXA ACCOUNT LINKING
+// =====================================================
 
 async function getLinkedAccessToken(handlerInput) {
     const token = handlerInput.requestEnvelope
@@ -203,6 +246,10 @@ async function getLinkedAccessToken(handlerInput) {
 
     return result.rows.length ? token : null;
 }
+
+// =====================================================
+// MUSIKWIEDERGABE
+// =====================================================
 
 async function playTrack(handlerInput, track) {
     const accessToken = await getLinkedAccessToken(handlerInput);
@@ -235,12 +282,17 @@ async function playTrack(handlerInput, track) {
         .getResponse();
 }
 
-// Alexa Start
+// =====================================================
+// ALEXA HANDLER
+// =====================================================
+
 const LaunchRequestHandler = {
     canHandle(input) {
         return Alexa.getRequestType(input.requestEnvelope) === "LaunchRequest";
     },
     handle(input) {
+        console.log("[ALEXA] LaunchRequest");
+
         return input.responseBuilder
             .speak("Willkommen bei deinem SoundCloud Musikassistenten. Was möchtest du hören?")
             .reprompt("Du kannst sagen: Spiele meine Likes.")
@@ -248,13 +300,14 @@ const LaunchRequestHandler = {
     }
 };
 
-// SoundCloud Likes
 const PlayLikesIntentHandler = {
     canHandle(input) {
         return Alexa.getRequestType(input.requestEnvelope) === "IntentRequest" &&
             Alexa.getIntentName(input.requestEnvelope) === "PlayLikesIntent";
     },
     async handle(input) {
+        console.log("[ALEXA] PlayLikesIntent");
+
         const linkedToken = await getLinkedAccessToken(input);
 
         if (!linkedToken) {
@@ -264,6 +317,7 @@ const PlayLikesIntentHandler = {
         }
 
         const token = await getSoundCloudToken();
+
         const data = await soundcloudRequest(
             "/me/likes/tracks?limit=20&linked_partitioning=true",
             token
@@ -281,13 +335,14 @@ const PlayLikesIntentHandler = {
     }
 };
 
-// Einzelnen Titel suchen
 const PlayTrackIntentHandler = {
     canHandle(input) {
         return Alexa.getRequestType(input.requestEnvelope) === "IntentRequest" &&
             Alexa.getIntentName(input.requestEnvelope) === "PlayTrackIntent";
     },
     async handle(input) {
+        console.log("[ALEXA] PlayTrackIntent");
+
         const linkedToken = await getLinkedAccessToken(input);
 
         if (!linkedToken) {
@@ -371,7 +426,8 @@ const ErrorHandler = {
         return true;
     },
     handle(input, error) {
-        console.error("Alexa Fehler:", error);
+        console.error("[ALEXA ERROR]", error);
+
         return input.responseBuilder
             .speak("Entschuldigung, es ist ein Fehler aufgetreten.")
             .getResponse();
@@ -390,11 +446,15 @@ const skill = Alexa.SkillBuilders.custom()
     .addErrorHandlers(ErrorHandler)
     .create();
 
-// Alexa request verification enabled
 const adapter = new ExpressAdapter(skill, true, true);
 
-// Alexa OAuth authorization
+// =====================================================
+// ALEXA AUTHORIZATION ENDPOINT
+// =====================================================
+
 app.get("/alexa/authorize", async (req, res) => {
+    console.log("[OAUTH AUTHORIZE] Anfrage eingegangen");
+
     try {
         const {
             client_id,
@@ -405,16 +465,69 @@ app.get("/alexa/authorize", async (req, res) => {
             code_challenge_method
         } = req.query;
 
+        const allowedRedirects = getAllowedRedirects();
+
+        let redirectHost = null;
+
+        if (typeof redirect_uri === "string") {
+            try {
+                redirectHost = new URL(redirect_uri).host;
+            } catch {
+                redirectHost = "INVALID_URL";
+            }
+        }
+
+        const diagnostics = {
+            clientIdPresent: Boolean(client_id),
+            clientIdMatches: client_id === process.env.ALEXA_CLIENT_ID,
+            redirectUriPresent: Boolean(redirect_uri),
+            redirectHost,
+            redirectAllowed: typeof redirect_uri === "string" &&
+                allowedRedirects.includes(redirect_uri),
+            responseType: response_type || null,
+            statePresent: Boolean(state),
+            codeChallengePresent: Boolean(code_challenge),
+            codeChallengeMethod: code_challenge_method || null,
+            allowedRedirectCount: allowedRedirects.length
+        };
+
+        console.log("[OAUTH AUTHORIZE] Parameterprüfung:", JSON.stringify(diagnostics));
+
+        const errors = [];
+
+        if (client_id !== process.env.ALEXA_CLIENT_ID) {
+            errors.push("CLIENT_ID stimmt nicht");
+        }
+
         if (
-            client_id !== process.env.ALEXA_CLIENT_ID ||
-            !getAllowedRedirects().includes(redirect_uri) ||
-            response_type !== "code" ||
-            !state ||
-            !code_challenge ||
-            code_challenge_method !== "S256"
+            typeof redirect_uri !== "string" ||
+            !allowedRedirects.includes(redirect_uri)
         ) {
+            errors.push("REDIRECT_URI ist nicht freigegeben");
+        }
+
+        if (response_type !== "code") {
+            errors.push("RESPONSE_TYPE ist nicht code");
+        }
+
+        if (!state) {
+            errors.push("STATE fehlt");
+        }
+
+        if (!code_challenge) {
+            errors.push("CODE_CHALLENGE fehlt");
+        }
+
+        if (code_challenge_method !== "S256") {
+            errors.push("CODE_CHALLENGE_METHOD ist nicht S256");
+        }
+
+        if (errors.length) {
+            console.error("[OAUTH AUTHORIZE] ABGELEHNT:", errors.join(" | "));
             return res.status(400).send("Ungültige Alexa-Anfrage.");
         }
+
+        console.log("[OAUTH AUTHORIZE] Parameter gültig");
 
         const requestId = randomToken();
         const soundcloudState = randomToken();
@@ -439,7 +552,10 @@ app.get("/alexa/authorize", async (req, res) => {
             Date.now() + 10 * 60 * 1000
         ]);
 
+        console.log("[OAUTH AUTHORIZE] Vorgang in Datenbank gespeichert");
+
         const url = new URL("https://secure.soundcloud.com/authorize");
+
         url.searchParams.set("client_id", process.env.SOUNDCLOUD_CLIENT_ID);
         url.searchParams.set("redirect_uri", SOUNDCLOUD_REDIRECT_URI);
         url.searchParams.set("response_type", "code");
@@ -447,19 +563,28 @@ app.get("/alexa/authorize", async (req, res) => {
         url.searchParams.set("code_challenge_method", "S256");
         url.searchParams.set("state", soundcloudState);
 
+        console.log("[OAUTH AUTHORIZE] Weiterleitung zu SoundCloud");
+
         res.redirect(url.toString());
+
     } catch (error) {
-        console.error("Authorize Fehler:", error);
+        console.error("[OAUTH AUTHORIZE] Fehler:", error);
         res.status(500).send("Autorisierung fehlgeschlagen.");
     }
 });
 
-// SoundCloud OAuth callback
+// =====================================================
+// SOUNDCLOUD CALLBACK
+// =====================================================
+
 app.get("/auth/callback", async (req, res) => {
+    console.log("[SOUNDCLOUD CALLBACK] Anfrage eingegangen");
+
     try {
         const { code, state, error } = req.query;
 
         if (error || !code || !state) {
+            console.error("[SOUNDCLOUD CALLBACK] Fehlende Parameter oder OAuth-Fehler");
             return res.status(400).send("SoundCloud-Anmeldung fehlgeschlagen.");
         }
 
@@ -469,6 +594,7 @@ app.get("/auth/callback", async (req, res) => {
         `, [state, Date.now()]);
 
         if (!pending.rows.length) {
+            console.error("[SOUNDCLOUD CALLBACK] Kein passender Vorgang gefunden");
             return res.status(400).send("Ungültiger oder abgelaufener Vorgang.");
         }
 
@@ -496,7 +622,7 @@ app.get("/auth/callback", async (req, res) => {
         );
 
         if (!response.ok) {
-            console.error("SoundCloud Token Fehler:", await response.text());
+            console.error("[SOUNDCLOUD CALLBACK] Token-Fehler:", response.status);
             return res.status(502).send("SoundCloud-Token konnte nicht abgerufen werden.");
         }
 
@@ -517,6 +643,8 @@ app.get("/auth/callback", async (req, res) => {
             Date.now() + tokens.expires_in * 1000
         ]);
 
+        console.log("[SOUNDCLOUD CALLBACK] SoundCloud-Konto verbunden");
+
         const form = `
             <form method="POST" action="/alexa/consent">
                 <input type="hidden" name="request_id" value="${auth.request_id}">
@@ -529,14 +657,20 @@ app.get("/auth/callback", async (req, res) => {
             "Erlaube jetzt die Verbindung deines SoundCloud-Kontos mit Alexa.",
             form
         ));
+
     } catch (error) {
-        console.error("SoundCloud Callback Fehler:", error);
+        console.error("[SOUNDCLOUD CALLBACK] Fehler:", error);
         res.status(500).send("Anmeldung fehlgeschlagen.");
     }
 });
 
-// Consent and redirect back to Alexa
+// =====================================================
+// CONSENT
+// =====================================================
+
 app.post("/alexa/consent", express.urlencoded({ extended: false }), async (req, res) => {
+    console.log("[OAUTH CONSENT] Anfrage eingegangen");
+
     try {
         const { request_id } = req.body;
 
@@ -576,21 +710,32 @@ app.post("/alexa/consent", express.urlencoded({ extended: false }), async (req, 
         redirect.searchParams.set("code", code);
         redirect.searchParams.set("state", auth.state);
 
+        console.log("[OAUTH CONSENT] Weiterleitung zurück zu Alexa");
+
         res.redirect(redirect.toString());
+
     } catch (error) {
-        console.error("Consent Fehler:", error);
+        console.error("[OAUTH CONSENT] Fehler:", error);
         res.status(500).send("Verknüpfung fehlgeschlagen.");
     }
 });
 
-// Alexa token endpoint
+// =====================================================
+// ALEXA TOKEN ENDPOINT
+// =====================================================
+
 app.post("/alexa/token", express.urlencoded({ extended: false }), async (req, res) => {
+    console.log("[OAUTH TOKEN] Anfrage eingegangen");
+
     try {
         if (!checkBasicAuth(req)) {
+            console.error("[OAUTH TOKEN] Basic Authentication fehlgeschlagen");
             return res.status(401).json({ error: "invalid_client" });
         }
 
         const { grant_type } = req.body;
+
+        console.log("[OAUTH TOKEN] Grant Type:", grant_type || "FEHLT");
 
         if (grant_type === "authorization_code") {
             const { code, code_verifier, redirect_uri } = req.body;
@@ -643,6 +788,8 @@ app.post("/alexa/token", express.urlencoded({ extended: false }), async (req, re
                 Date.now() + 3600 * 1000
             ]);
 
+            console.log("[OAUTH TOKEN] Authorization Code erfolgreich eingelöst");
+
             return res.json({
                 access_token: accessToken,
                 token_type: "bearer",
@@ -687,6 +834,8 @@ app.post("/alexa/token", express.urlencoded({ extended: false }), async (req, re
                 hash(refresh_token)
             ]);
 
+            console.log("[OAUTH TOKEN] Refresh erfolgreich");
+
             return res.json({
                 access_token: accessToken,
                 token_type: "bearer",
@@ -696,13 +845,17 @@ app.post("/alexa/token", express.urlencoded({ extended: false }), async (req, re
         }
 
         return res.status(400).json({ error: "unsupported_grant_type" });
+
     } catch (error) {
-        console.error("Token Fehler:", error);
+        console.error("[OAUTH TOKEN] Fehler:", error);
         res.status(500).json({ error: "server_error" });
     }
 });
 
-// Health check
+// =====================================================
+// HEALTH CHECK
+// =====================================================
+
 app.get("/", (req, res) => {
     res.send("SoundCloud Alexa Skill Server läuft!");
 });
@@ -710,6 +863,7 @@ app.get("/", (req, res) => {
 app.get("/status", async (req, res) => {
     try {
         await pool.query("SELECT NOW()");
+
         const tables = await pool.query(`
             SELECT table_name
             FROM information_schema.tables
@@ -725,14 +879,22 @@ app.get("/status", async (req, res) => {
             ),
             tables: tables.rows.map(row => row.table_name)
         });
+
     } catch (error) {
-        console.error("Status Fehler:", error);
+        console.error("[STATUS] Fehler:", error);
         res.status(500).json({ server: "online", database: "error" });
     }
 });
 
-// Alexa skill endpoint
+// =====================================================
+// ALEXA SKILL ENDPOINT
+// =====================================================
+
 app.post("/", adapter.getRequestHandlers());
+
+// =====================================================
+// DATENBANK INITIALISIEREN
+// =====================================================
 
 async function initializeDatabase() {
     await pool.query(`
@@ -783,10 +945,15 @@ async function initializeDatabase() {
     console.log("DATABASE: OAuth-Tabellen bereit");
 }
 
+// =====================================================
+// SERVER STARTEN
+// =====================================================
+
 initializeDatabase()
     .then(() => {
         app.listen(PORT, () => {
             console.log("Server läuft auf Port " + PORT);
+            console.log("HTTP-Diagnose ist aktiviert");
         });
     })
     .catch(error => {
