@@ -115,7 +115,7 @@ app.get("/status", (req, res) => {
     });
 });
 
-adapter.getRequestHandlers(app, "/");
+app.post("/", adapter.getRequestHandlers());
 
 app.listen(PORT, () => {
        console.log(`Server läuft auf http://localhost:${PORT}`);
