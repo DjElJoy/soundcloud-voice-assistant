@@ -156,5 +156,5 @@ initializeDatabase();
 .then(() => console.log("SoundCloud Token-Tabelle bereit"))
 .catch(error => console.error("Datenbankfehler:", error));
 app.listen(PORT, () => {
-       console.log(`Server läuft auf Port {PORT}`);
+       console.log("Server läuft auf Port " + PORT);
 });
