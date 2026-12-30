@@ -351,6 +351,87 @@ const LaunchRequestHandler = {
     }
 };
 
+async function skipPlaylistTrack(handlerInput, direction) {
+    const userId =
+        handlerInput.requestEnvelope.context.System.user.userId;
+
+    const currentToken =
+        handlerInput.requestEnvelope.context.AudioPlayer?.token;
+
+    if (!currentToken) {
+        return handlerInput.responseBuilder
+            .speak("Ich kann den aktuellen Titel gerade nicht erkennen.")
+            .getResponse();
+    }
+
+    const result = await pool.query(
+        `SELECT tracks FROM alexa_playlists WHERE user_id = $1`,
+        [userId]
+    );
+
+    if (!result.rows.length) {
+        return handlerInput.responseBuilder
+            .speak("Es läuft momentan keine gespeicherte Playlist.")
+            .getResponse();
+    }
+
+    const tracks = result.rows[0].tracks;
+
+    const currentIndex = tracks.findIndex(
+        track => String(track.urn) === String(currentToken)
+    );
+
+    if (currentIndex === -1) {
+        return handlerInput.responseBuilder
+            .speak("Den aktuellen Titel konnte ich nicht in deiner Playlist finden.")
+            .getResponse();
+    }
+
+    const token = await getSoundCloudToken();
+
+    for (
+        let i = currentIndex + direction;
+        i >= 0 && i < tracks.length;
+        i += direction
+    ) {
+        const track = tracks[i];
+
+        try {
+            console.log("[PLAYLIST CONTROL] Prüfe:", track.title);
+
+            const streamUrl = await getTrackStream(track, token);
+
+            await pool.query(
+                `UPDATE alexa_playlists
+                 SET current_index = $1,
+                     last_enqueued_from_token = NULL,
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE user_id = $2`,
+                [i + 1, userId]
+            );
+
+            console.log("[PLAYLIST CONTROL] Spiele:", track.title);
+
+            return await playTrack(handlerInput, track, streamUrl);
+
+        } catch (error) {
+            console.log(
+                "[PLAYLIST CONTROL] Überspringe:",
+                track.title,
+                error.message
+            );
+        }
+    }
+
+    return handlerInput.responseBuilder
+        .speak(
+            direction === 1
+                ? "Das Ende deiner Likes ist erreicht."
+                : "Du bist bereits beim ersten Titel."
+        )
+        .getResponse();
+}
+
 const PlayLikesIntentHandler = {
     canHandle(input) {
         return Alexa.getRequestType(input.requestEnvelope) === "IntentRequest" &&
