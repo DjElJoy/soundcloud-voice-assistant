@@ -442,7 +442,72 @@ const ErrorHandler = {
             .getResponse();
     }
 };
+const AudioPlaybackStartedHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) ===
+            "AudioPlayer.PlaybackStarted";
+    },
+    handle(handlerInput) {
+        console.log("[AUDIO EVENT] PlaybackStarted");
+        return handlerInput.responseBuilder.getResponse();
+    }
+};
 
+const AudioPlaybackNearlyFinishedHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) ===
+            "AudioPlayer.PlaybackNearlyFinished";
+    },
+    handle(handlerInput) {
+        console.log("[AUDIO EVENT] PlaybackNearlyFinished");
+        return handlerInput.responseBuilder.getResponse();
+    }
+};
+
+const AudioPlaybackFinishedHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) ===
+            "AudioPlayer.PlaybackFinished";
+    },
+    handle(handlerInput) {
+        console.log("[AUDIO EVENT] PlaybackFinished");
+        return handlerInput.responseBuilder.getResponse();
+    }
+};
+
+const AudioPlaybackFailedHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) ===
+            "AudioPlayer.PlaybackFailed";
+    },
+    handle(handlerInput) {
+        const request = handlerInput.requestEnvelope.request;
+
+        console.error("[AUDIO EVENT] PlaybackFailed", {
+            error: request.error,
+            currentPlaybackState: request.currentPlaybackState
+        });
+
+        return handlerInput.responseBuilder.getResponse();
+    }
+};
+
+const SystemExceptionHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) ===
+            "System.ExceptionEncountered";
+    },
+    handle(handlerInput) {
+        const request = handlerInput.requestEnvelope.request;
+
+        console.error("[ALEXA SYSTEM ERROR]", {
+            error: request.error,
+            cause: request.cause
+        });
+
+        return handlerInput.responseBuilder.getResponse();
+    }
+};
 const skill = Alexa.SkillBuilders.custom()
     .addRequestHandlers(
         LaunchRequestHandler,
@@ -450,7 +515,12 @@ const skill = Alexa.SkillBuilders.custom()
         PlayTrackIntentHandler,
         StopIntentHandler,
         HelpIntentHandler,
-        PlaybackStoppedHandler
+        PlaybackStoppedHandler,
+        AudioPlaybackStartedHandler,
+        AudioPlaybackNearlyFinishedHandler,
+        AudioPlaybackFinishedHandler,
+        AudioPlaybackFailedHandler,
+        SystemExceptionHandler
     )
     .addErrorHandlers(ErrorHandler)
     .create();
