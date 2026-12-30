@@ -18,7 +18,7 @@ const pool = new Pool({
 });
 
 // =====================================================
-// DIAGNOSE: Eingehende HTTP-Anfragen protokollieren
+// DIAGNOSE: EINGEHENDE HTTP-ANFRAGEN
 // =====================================================
 
 app.use((req, res, next) => {
@@ -266,7 +266,7 @@ async function playTrack(handlerInput, track) {
     const title = track.title || "Unbekannter Titel";
     const artist = track.user?.username || "SoundCloud";
 
-    return handlerInput.responseBuilder
+    const response = handlerInput.responseBuilder
         .speak(`Ich spiele ${title} von ${artist}.`)
         .addAudioPlayerPlayDirective(
             "REPLACE_ALL",
@@ -280,6 +280,17 @@ async function playTrack(handlerInput, track) {
             }
         )
         .getResponse();
+
+    response.response.shouldEndSession = true;
+
+    console.log("[AUDIO] Play-Direktive erstellt", {
+        title,
+        artist,
+        streamUrlPresent: Boolean(streamUrl),
+        shouldEndSession: response.response.shouldEndSession
+    });
+
+    return response;
 }
 
 // =====================================================
