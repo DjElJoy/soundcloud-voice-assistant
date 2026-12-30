@@ -202,19 +202,27 @@ async function getTrackStream(track, accessToken) {
         accessToken
     );
 
-    let streamUrl = streams.hls_aac_160_url;
+    console.log("[STREAM DEBUG]", JSON.stringify({
+    keys: Object.keys(streams || {}),
+    hls_aac_160_url: Boolean(streams?.hls_aac_160_url),
+    transcodings: streams?.transcodings?.map(item => ({
+        url: item.url,
+        protocol: item.format?.protocol,
+        mime_type: item.format?.mime_type
+    }))
+}, null, 2));
 
-    if (!streamUrl && Array.isArray(streams.transcodings)) {
-        const hls = streams.transcodings.find(item =>
-            item.format?.protocol === "hls" &&
-            item.format?.mime_type === "audio/mpegurl"
-        );
+let streamUrl = streams.hls_aac_160_url;
 
-        if (hls) {
-            streamUrl = hls.url;
-        }
+if (!streamUrl && Array.isArray(streams.transcodings)) {
+    const hls = streams.transcodings.find(item =>
+        item.format?.protocol === "hls"
+    );
+
+    if (hls) {
+        streamUrl = hls.url;
     }
-
+}
     if (!streamUrl) {
         throw new Error("Kein geeigneter HLS-Stream verfügbar.");
     }
