@@ -563,6 +563,19 @@ const AudioPlaybackNearlyFinishedHandler = {
     }
 };
 
+const AudioPlaybackFinishedHandler = {
+    canHandle(handlerInput) {
+        return Alexa.getRequestType(handlerInput.requestEnvelope) ===
+            "AudioPlayer.PlaybackFinished";
+    },
+
+    handle(handlerInput) {
+        console.log("[AUDIO EVENT] PlaybackFinished");
+
+        return handlerInput.responseBuilder.getResponse();
+    }
+};
+
 const AudioPlaybackFailedHandler = {
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) ===
