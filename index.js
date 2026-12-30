@@ -130,10 +130,7 @@ app.get("/status", async (req, res) => {
         });
     }
 });
-        )
-    });
-});
-
+       
 app.post("/", adapter.getRequestHandlers());
 
 app.listen(PORT, () => {
