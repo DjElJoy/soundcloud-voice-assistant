@@ -463,7 +463,21 @@ const PlaybackStoppedHandler = {
             .getResponse();
     }
 };
+const FallbackIntentHandler = {
+    canHandle(input) {
+        return Alexa.getRequestType(input.requestEnvelope) === "IntentRequest" &&
+            Alexa.getIntentName(input.requestEnvelope) === "AMAZON.FallbackIntent";
+    },
 
+    handle(input) {
+        console.log("[ALEXA] FallbackIntent");
+
+        return input.responseBuilder
+            .speak("Das habe ich nicht verstanden. Du kannst sagen: Spiele meine Likes oder spiele einen bestimmten Song.")
+            .reprompt("Welchen Song möchtest du hören?")
+            .getResponse();
+    }
+};
 const ErrorHandler = {
     canHandle() {
         return true;
