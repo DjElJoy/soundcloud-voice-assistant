@@ -798,6 +798,33 @@ const SystemExceptionHandler = {
         return handlerInput.responseBuilder.getResponse();
     }
 };
+
+const NextIntentHandler = {
+    canHandle(input) {
+        return Alexa.getRequestType(input.requestEnvelope) === "IntentRequest" &&
+            Alexa.getIntentName(input.requestEnvelope) === "AMAZON.NextIntent";
+    },
+
+    async handle(input) {
+        console.log("[ALEXA] NextIntent");
+
+        return skipPlaylistTrack(input, 1);
+    }
+};
+
+const PreviousIntentHandler = {
+    canHandle(input) {
+        return Alexa.getRequestType(input.requestEnvelope) === "IntentRequest" &&
+            Alexa.getIntentName(input.requestEnvelope) === "AMAZON.PreviousIntent";
+    },
+
+    async handle(input) {
+        console.log("[ALEXA] PreviousIntent");
+
+        return skipPlaylistTrack(input, -1);
+    }
+};
+
 const skill = Alexa.SkillBuilders.custom()
     .addRequestHandlers(
         LaunchRequestHandler,
@@ -811,7 +838,9 @@ const skill = Alexa.SkillBuilders.custom()
         AudioPlaybackFinishedHandler,
         AudioPlaybackFailedHandler,
         SystemExceptionHandler,
-        FallbackIntentHandler
+        FallbackIntentHandler,
+        NextIntentHandler,
+        PreviousIntentHandler
     )
     .addErrorHandlers(ErrorHandler)
     .create();
