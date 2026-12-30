@@ -132,14 +132,26 @@ app.get("/status", async (req, res) => {
 });
        
 app.post("/", adapter.getRequestHandlers());
-pool.query(`
-    CREATE TABLE IF NOT EXISTS soundcloud_tokens (
-        id INTEGER PRIMARY KEY,
-        access_token TEXT NOT NULL,
-        refresh_token TEXT NOT NULL,
-        expires_at BIGINT NOT NULL,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
+async function initializeDatabase() {
+    try {
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS soundcloud_tokens (
+                id INTEGER PRIMARY KEY,
+                access_token TEXT NOT NULL,
+                refresh_token TEXT NOT NULL,
+                expires_at BIGINT NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+
+        console.log("DATABASE TEST: Token-Tabelle erfolgreich erstellt");
+
+    } catch (error) {
+        console.error("DATABASE TEST FEHLER:", error);
+    }
+}
+
+initializeDatabase();
 `)
 .then(() => console.log("SoundCloud Token-Tabelle bereit"))
 .catch(error => console.error("Datenbankfehler:", error));
