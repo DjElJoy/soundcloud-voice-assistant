@@ -7,8 +7,7 @@ const Alexa = require("ask-sdk-core");
 const { ExpressAdapter } = require("ask-sdk-express-adapter");
 
 const app = express();
-app.use(express.urlencoded({ extended: false }));
-app.use(express.json());
+
 
 const PORT = process.env.PORT || 3000;
 const BASE_URL = "https://soundcloud-voice-assistant.onrender.com";
@@ -537,7 +536,7 @@ app.get("/auth/callback", async (req, res) => {
 });
 
 // Consent and redirect back to Alexa
-app.post("/alexa/consent", async (req, res) => {
+app.post("/alexa/consent", express.urlencoded({ extended: false }), async (req, res) => {
     try {
         const { request_id } = req.body;
 
@@ -585,7 +584,7 @@ app.post("/alexa/consent", async (req, res) => {
 });
 
 // Alexa token endpoint
-app.post("/alexa/token", async (req, res) => {
+app.post("/alexa/token", express.urlencoded({ extended: false }), async (req, res) => {
     try {
         if (!checkBasicAuth(req)) {
             return res.status(401).json({ error: "invalid_client" });
