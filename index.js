@@ -1130,7 +1130,18 @@ async function initializeDatabase() {
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     `);
+    
+    await pool.query(`
+        ALTER TABLE alexa_playlists
+        ADD COLUMN IF NOT EXISTS current_index INTEGER NOT NULL DEFAULT 1
+    `);
+    
+    await pool.query(`
+        ALTER TABLE alexa_playlists
+        ADD COLUMN IF NOT EXISTS last_enqueued_from_token TEXT
+    `);
 
+console.log("DATABASE: Playlist-Warteschlange bereit");
 console.log("DATABASE: Playlist-Tabelle bereit");
     console.log("DATABASE: OAuth-Tabellen bereit");
 }
