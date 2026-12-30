@@ -202,21 +202,53 @@ async function getTrackStream(track, accessToken) {
         accessToken
     );
 
-    if (streams.hls_aac_160_url) {
-        return streams.hls_aac_160_url;
-    }
+    console.log("[STREAM DEBUG] Verfügbare Streams:", {
+        hasHlsAac160: Boolean(streams.hls_aac_160_url),
+        transcodings: Array.isArray(streams.transcodings)
+            ? streams.transcodings.map(item => ({
+                protocol: item.format?.protocol,
+                mimeType: item.format?.mime_type,
+                hasUrl: Boolean(item.url)
+            }))
+            : []
+    });
 
-    if (Array.isArray(streams.transcodings)) {
+    let streamUrl = streams.hls_aac_160_url;
+
+    if (!streamUrl && Array.isArray(streams.transcodings)) {
         const hls = streams.transcodings.find(item =>
-            item.format &&
-            item.format.protocol === "hls" &&
-            item.format.mime_type === "audio/mpegurl"
+            item.format?.protocol === "hls" &&
+            item.format?.mime_type === "audio/mpegurl"
         );
 
-        if (hls) return hls.url;
+        if (hls) {
+            streamUrl = hls.url;
+        }
     }
 
-    throw new Error("Kein geeigneter HLS-Stream verfügbar.");
+    if (!streamUrl) {
+        throw new Error("Kein geeigneter HLS-Stream verfügbar.");
+    }
+
+    console.log("[STREAM DEBUG] Gewählter Stream:", {
+        protocol: streamUrl.startsWith("https://") ? "HTTPS" : "OTHER",
+        hostname: (() => {
+            try {
+                return new URL(streamUrl).hostname;
+            } catch {
+                return "INVALID URL";
+            }
+        })(),
+        extension: (() => {
+            try {
+                return new URL(streamUrl).pathname.split(".").pop();
+            } catch {
+                return "UNKNOWN";
+            }
+        })()
+    });
+
+    return streamUrl;
 }
 
 function normalizeTracks(data) {
