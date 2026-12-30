@@ -1109,7 +1109,16 @@ async function initializeDatabase() {
             expires_at BIGINT NOT NULL
         )
     `);
+    
+    await pool.query(`
+        CREATE TABLE IF NOT EXISTS alexa_playlists (
+            user_id TEXT PRIMARY KEY,
+            tracks JSONB NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    `);
 
+console.log("DATABASE: Playlist-Tabelle bereit");
     console.log("DATABASE: OAuth-Tabellen bereit");
 }
 
