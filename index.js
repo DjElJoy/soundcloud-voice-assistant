@@ -1,17 +1,19 @@
 require("dotenv").config();
+
 const { Pool } = require("pg");
-const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: {
-        rejectUnauthorized: false
-    }
-});
 const express = require("express");
 const Alexa = require("ask-sdk-core");
 const { ExpressAdapter } = require("ask-sdk-express-adapter");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: {
+        rejectUnauthorized: false
+    }
+});
 
 // Start
 const LaunchRequestHandler = {
@@ -114,13 +116,22 @@ app.get("/", (req, res) => {
 app.get("/status", async (req, res) => {
     try {
         await pool.query("SELECT NOW()");
+
+        const result = await pool.query(`
+            SELECT EXISTS (
+                SELECT FROM information_schema.tables
+                WHERE table_name = 'soundcloud_tokens'
+            ) AS table_exists
+        `);
+
         res.json({
             server: "online",
             soundcloudCredentials: Boolean(
                 process.env.SOUNDCLOUD_CLIENT_ID &&
                 process.env.SOUNDCLOUD_CLIENT_SECRET
             ),
-            database: "connected"
+            database: "connected",
+            tokenTable: result.rows[0].table_exists ? "ready" : "missing"
         });
     } catch (error) {
         console.error("Datenbankfehler:", error);
@@ -130,8 +141,9 @@ app.get("/status", async (req, res) => {
         });
     }
 });
-       
+
 app.post("/", adapter.getRequestHandlers());
+
 async function initializeDatabase() {
     try {
         await pool.query(`
@@ -145,16 +157,13 @@ async function initializeDatabase() {
         `);
 
         console.log("DATABASE TEST: Token-Tabelle erfolgreich erstellt");
-
     } catch (error) {
         console.error("DATABASE TEST FEHLER:", error);
     }
 }
 
 initializeDatabase();
-`)
-.then(() => console.log("SoundCloud Token-Tabelle bereit"))
-.catch(error => console.error("Datenbankfehler:", error));
+
 app.listen(PORT, () => {
-       console.log("Server läuft auf Port " + PORT);
+    console.log("Server läuft auf Port " + PORT);
 });
