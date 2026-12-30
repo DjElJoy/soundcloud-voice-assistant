@@ -368,6 +368,7 @@ const PlayLikesIntentHandler = {
                 .getResponse();
         }
 
+        const userId = input.requestEnvelope.context.System.user.userId;
         const token = await getSoundCloudToken();
 
         const data = await soundcloudRequest(
@@ -383,13 +384,34 @@ const PlayLikesIntentHandler = {
                 .getResponse();
         }
 
-        for (const track of tracks) {
+        for (let i = 0; i < tracks.length; i++) {
+            const track = tracks[i];
+
             try {
                 console.log("[LIKES] Prüfe:", track.title);
 
                 const streamUrl = await getTrackStream(track, token);
 
                 console.log("[LIKES] Abspielbarer Song gefunden:", track.title);
+
+                await pool.query(
+                    `INSERT INTO alexa_playlists
+                        (user_id, tracks, current_index, last_enqueued_from_token)
+                     VALUES ($1, $2::jsonb, $3, NULL)
+                     ON CONFLICT (user_id)
+                     DO UPDATE SET
+                        tracks = EXCLUDED.tracks,
+                        current_index = EXCLUDED.current_index,
+                        last_enqueued_from_token = NULL,
+                        updated_at = CURRENT_TIMESTAMP`,
+                    [userId, JSON.stringify(tracks), i + 1]
+                );
+
+                console.log("[PLAYLIST] Gespeichert:", {
+                    totalTracks: tracks.length,
+                    currentTrack: track.title,
+                    nextIndex: i + 1
+                });
 
                 return playTrack(input, track, streamUrl);
 
