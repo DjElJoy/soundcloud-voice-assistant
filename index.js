@@ -356,6 +356,7 @@ const PlayLikesIntentHandler = {
         return Alexa.getRequestType(input.requestEnvelope) === "IntentRequest" &&
             Alexa.getIntentName(input.requestEnvelope) === "PlayLikesIntent";
     },
+
     async handle(input) {
         console.log("[ALEXA] PlayLikesIntent");
 
@@ -382,7 +383,28 @@ const PlayLikesIntentHandler = {
                 .getResponse();
         }
 
-        return playTrack(input, tracks[0]);
+        for (const track of tracks) {
+            try {
+                console.log("[LIKES] Prüfe:", track.title);
+
+                const streamUrl = await getTrackStream(track, token);
+
+                console.log("[LIKES] Abspielbarer Song gefunden:", track.title);
+
+                return playTrack(input, track, streamUrl);
+
+            } catch (error) {
+                console.log(
+                    "[LIKES] Überspringe nicht abspielbaren Song:",
+                    track.title,
+                    error.message
+                );
+            }
+        }
+
+        return input.responseBuilder
+            .speak("Leider konnte ich unter deinen Likes keinen direkt abspielbaren Song finden.")
+            .getResponse();
     }
 };
 
