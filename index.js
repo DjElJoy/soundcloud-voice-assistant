@@ -280,7 +280,9 @@ async function playTrack(handlerInput, track) {
             }
         )
         .getResponse();
-
+    
+    response.shouldEndSession = true;
+    
     console.log("[AUDIO] Play-Direktive erstellt", {
         title,
         artist,
