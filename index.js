@@ -546,17 +546,6 @@ const AudioPlaybackNearlyFinishedHandler = {
         return Alexa.getRequestType(handlerInput.requestEnvelope) ===
             "AudioPlayer.PlaybackNearlyFinished";
     },
-    handle(handlerInput) {
-        console.log("[AUDIO EVENT] PlaybackNearlyFinished");
-        return handlerInput.responseBuilder.getResponse();
-    }
-};
-
-const AudioPlaybackNearlyFinishedHandler = {
-    canHandle(handlerInput) {
-        return Alexa.getRequestType(handlerInput.requestEnvelope) ===
-            "AudioPlayer.PlaybackNearlyFinished";
-    },
 
     handle(handlerInput) {
         const envelope = handlerInput.requestEnvelope;
