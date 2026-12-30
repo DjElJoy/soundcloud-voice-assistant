@@ -468,11 +468,21 @@ const ErrorHandler = {
     canHandle() {
         return true;
     },
+
     handle(input, error) {
+        const request = input.requestEnvelope.request;
+
         console.error("[ALEXA ERROR]", error);
 
+        console.error("[UNKNOWN REQUEST]", JSON.stringify({
+            type: request.type,
+            intent: request.intent?.name,
+            slots: request.intent?.slots,
+            requestId: request.requestId
+        }, null, 2));
+
         return input.responseBuilder
-            .speak("Entschuldigung, es ist ein Fehler aufgetreten.")
+            .speak("Diese Anfrage kann ich momentan nicht verarbeiten.")
             .getResponse();
     }
 };
