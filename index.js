@@ -569,17 +569,103 @@ const AudioPlaybackNearlyFinishedHandler = {
             "AudioPlayer.PlaybackNearlyFinished";
     },
 
-    handle(handlerInput) {
-        const envelope = handlerInput.requestEnvelope;
-
+    async handle(handlerInput) {
         console.log("[AUDIO EVENT] PlaybackNearlyFinished");
 
-        console.log("[AUDIO EVENT DEBUG]", JSON.stringify({
-            userId: envelope.context?.System?.user?.userId,
-            contextKeys: Object.keys(envelope.context || {}),
-            token: envelope.request?.token,
-            offset: envelope.request?.offsetInMilliseconds
-        }, null, 2));
+        const userId =
+            handlerInput.requestEnvelope.context.System.user.userId;
+
+        const currentToken =
+            handlerInput.requestEnvelope.request.token;
+
+        if (!userId || !currentToken) {
+            console.log("[PLAYLIST] Benutzer oder Token fehlt");
+            return handlerInput.responseBuilder.getResponse();
+        }
+
+        try {
+            const result = await pool.query(
+                `SELECT tracks, current_index, last_enqueued_from_token
+                 FROM alexa_playlists
+                 WHERE user_id = $1`,
+                [userId]
+            );
+
+            if (!result.rows.length) {
+                console.log("[PLAYLIST] Keine Playlist gefunden");
+                return handlerInput.responseBuilder.getResponse();
+            }
+
+            const playlist = result.rows[0];
+            const tracks = playlist.tracks;
+
+            if (playlist.last_enqueued_from_token === currentToken) {
+                console.log("[PLAYLIST] Nächster Song bereits eingereiht");
+                return handlerInput.responseBuilder.getResponse();
+            }
+
+            const token = await getSoundCloudToken();
+
+            for (
+                let i = playlist.current_index;
+                i < tracks.length;
+                i++
+            ) {
+                const track = tracks[i];
+
+                try {
+                    console.log("[PLAYLIST] Prüfe nächsten Song:", track.title);
+
+                    const streamUrl = await getTrackStream(track, token);
+
+                    const artist = track.user?.username || "SoundCloud";
+                    const title = track.title || "Unbekannter Titel";
+
+                    const update = await pool.query(
+                        `UPDATE alexa_playlists
+                         SET current_index = $1,
+                             last_enqueued_from_token = $2,
+                             updated_at = CURRENT_TIMESTAMP
+                         WHERE user_id = $3
+                           AND last_enqueued_from_token IS DISTINCT FROM $2`,
+                        [i + 1, currentToken, userId]
+                    );
+
+                    if (update.rowCount === 0) {
+                        console.log("[PLAYLIST] Bereits eingereiht");
+                        return handlerInput.responseBuilder.getResponse();
+                    }
+
+                    console.log("[PLAYLIST] Reihe Song ein:", title);
+
+                    return handlerInput.responseBuilder
+                        .addAudioPlayerPlayDirective(
+                            "ENQUEUE",
+                            streamUrl,
+                            String(track.urn),
+                            0,
+                            currentToken,
+                            {
+                                title,
+                                subtitle: artist
+                            }
+                        )
+                        .getResponse();
+
+                } catch (error) {
+                    console.log(
+                        "[PLAYLIST] Überspringe:",
+                        track.title,
+                        error.message
+                    );
+                }
+            }
+
+            console.log("[PLAYLIST] Ende der Like-Liste erreicht");
+
+        } catch (error) {
+            console.error("[PLAYLIST ERROR]", error);
+        }
 
         return handlerInput.responseBuilder.getResponse();
     }
