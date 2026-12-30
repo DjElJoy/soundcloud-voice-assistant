@@ -111,12 +111,25 @@ app.get("/", (req, res) => {
     res.send("SoundCloud Alexa Skill Server läuft!");
 });
 
-app.get("/status", (req, res) => {
-    res.json({
-        server: "online",
-        soundcloudCredentials: Boolean(
-            process.env.SOUNDCLOUD_CLIENT_ID &&
-            process.env.SOUNDCLOUD_CLIENT_SECRET
+app.get("/status", async (req, res) => {
+    try {
+        await pool.query("SELECT NOW()");
+        res.json({
+            server: "online",
+            soundcloudCredentials: Boolean(
+                process.env.SOUNDCLOUD_CLIENT_ID &&
+                process.env.SOUNDCLOUD_CLIENT_SECRET
+            ),
+            database: "connected"
+        });
+    } catch (error) {
+        console.error("Datenbankfehler:", error);
+        res.status(500).json({
+            server: "online",
+            database: "error"
+        });
+    }
+});
         )
     });
 });
