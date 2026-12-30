@@ -281,18 +281,14 @@ async function playTrack(handlerInput, track) {
         )
         .getResponse();
 
- 
-
     console.log("[AUDIO] Play-Direktive erstellt", {
         title,
         artist,
-        streamUrlPresent: Boolean(streamUrl),
-        shouldEndSession: response.response.shouldEndSession
+        streamUrlPresent: Boolean(streamUrl)
     });
 
     return response;
 }
-
 // =====================================================
 // ALEXA HANDLER
 // =====================================================
