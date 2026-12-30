@@ -552,13 +552,24 @@ const AudioPlaybackNearlyFinishedHandler = {
     }
 };
 
-const AudioPlaybackFinishedHandler = {
+const AudioPlaybackNearlyFinishedHandler = {
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) ===
-            "AudioPlayer.PlaybackFinished";
+            "AudioPlayer.PlaybackNearlyFinished";
     },
+
     handle(handlerInput) {
-        console.log("[AUDIO EVENT] PlaybackFinished");
+        const envelope = handlerInput.requestEnvelope;
+
+        console.log("[AUDIO EVENT] PlaybackNearlyFinished");
+
+        console.log("[AUDIO EVENT DEBUG]", JSON.stringify({
+            userId: envelope.context?.System?.user?.userId,
+            contextKeys: Object.keys(envelope.context || {}),
+            token: envelope.request?.token,
+            offset: envelope.request?.offsetInMilliseconds
+        }, null, 2));
+
         return handlerInput.responseBuilder.getResponse();
     }
 };
