@@ -1305,6 +1305,9 @@ app.post("/alexa/token", express.urlencoded({ extended: false }), async (req, re
 
         console.log("[OAUTH TOKEN] Grant Type:", grant_type || "FEHLT");
 
+        // ==========================================
+        // AUTHORIZATION CODE
+        // ==========================================
         if (grant_type === "authorization_code") {
             const { code, code_verifier, redirect_uri } = req.body;
 
@@ -1345,10 +1348,12 @@ app.post("/alexa/token", express.urlencoded({ extended: false }), async (req, re
 
             await pool.query(`
                 INSERT INTO alexa_tokens (
-                    access_token_hash, refresh_token_hash,
-                    client_id, expires_at
+                    access_token_hash,
+                    refresh_token_hash,
+                    client_id,
+                    expires_at
                 )
-                VALUES ($1,$2,$3,$4)
+                VALUES ($1, $2, $3, $4)
             `, [
                 hash(accessToken),
                 hash(refreshToken),
@@ -1366,6 +1371,9 @@ app.post("/alexa/token", express.urlencoded({ extended: false }), async (req, re
             });
         }
 
+        // ==========================================
+        // REFRESH TOKEN
+        // ==========================================
         if (grant_type === "refresh_token") {
             const { refresh_token } = req.body;
 
@@ -1383,40 +1391,48 @@ app.post("/alexa/token", express.urlencoded({ extended: false }), async (req, re
             ]);
 
             if (!result.rows.length) {
+                console.error("[OAUTH TOKEN] Refresh-Token nicht gefunden");
                 return res.status(400).json({ error: "invalid_grant" });
             }
 
             const accessToken = randomToken();
-            const newRefreshToken = randomToken();
 
             await pool.query(`
                 UPDATE alexa_tokens
                 SET access_token_hash = $1,
-                    refresh_token_hash = $2,
-                    expires_at = $3
-                WHERE refresh_token_hash = $4
+                    expires_at = $2
+                WHERE refresh_token_hash = $3
+                  AND client_id = $4
             `, [
                 hash(accessToken),
-                hash(newRefreshToken),
                 Date.now() + 3600 * 1000,
-                hash(refresh_token)
+                hash(refresh_token),
+                process.env.ALEXA_CLIENT_ID
             ]);
 
-            console.log("[OAUTH TOKEN] Refresh erfolgreich");
+            console.log("[OAUTH TOKEN] Refresh erfolgreich – Refresh-Token beibehalten");
 
             return res.json({
                 access_token: accessToken,
                 token_type: "bearer",
                 expires_in: 3600,
-                refresh_token: newRefreshToken
+                refresh_token: refresh_token
             });
         }
 
-        return res.status(400).json({ error: "unsupported_grant_type" });
+        // ==========================================
+        // UNSUPPORTED GRANT TYPE
+        // ==========================================
+        return res.status(400).json({
+            error: "unsupported_grant_type"
+        });
 
     } catch (error) {
         console.error("[OAUTH TOKEN] Fehler:", error);
-        res.status(500).json({ error: "server_error" });
+
+        return res.status(500).json({
+            error: "server_error"
+        });
     }
 });
 
