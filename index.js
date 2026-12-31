@@ -412,7 +412,19 @@ async function skipPlaylistTrack(handlerInput, direction) {
 
             console.log("[PLAYLIST CONTROL] Spiele:", track.title);
 
-            return await playTrack(handlerInput, track, streamUrl);
+            return handlerInput.responseBuilder
+    .addAudioPlayerPlayDirective(
+        "REPLACE_ALL",
+        streamUrl,
+        String(track.urn),
+        0,
+        null,
+        {
+            title: track.title || "Unbekannter Titel",
+            subtitle: track.user?.username || "SoundCloud"
+        }
+    )
+    .getResponse();
 
         } catch (error) {
             console.log(
