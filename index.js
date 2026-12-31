@@ -667,10 +667,22 @@ const HelpIntentHandler = {
 
 const PlaybackStoppedHandler = {
     canHandle(input) {
-        return Alexa.getRequestType(input.requestEnvelope) === "PlaybackController.PauseCommand" ||
-            Alexa.getRequestType(input.requestEnvelope) === "PlaybackController.StopCommand";
+        const requestType = Alexa.getRequestType(input.requestEnvelope);
+
+        return requestType === "AudioPlayer.PlaybackStopped" ||
+            requestType === "PlaybackController.PauseCommand" ||
+            requestType === "PlaybackController.StopCommand";
     },
+
     handle(input) {
+        const requestType = Alexa.getRequestType(input.requestEnvelope);
+
+        console.log("[AUDIO EVENT] PlaybackStopped / Controller:", requestType);
+
+        if (requestType === "AudioPlayer.PlaybackStopped") {
+            return input.responseBuilder.getResponse();
+        }
+
         return input.responseBuilder
             .addAudioPlayerStopDirective()
             .getResponse();
