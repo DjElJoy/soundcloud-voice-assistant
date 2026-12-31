@@ -326,27 +326,7 @@ if (!streamUrl && Array.isArray(streams.transcodings)) {
         redirect: "follow"
     });
 
-    const finalUrl = streamResponse.url;
-
-    console.log("[STREAM] Auflösungsergebnis:", {
-        status: streamResponse.status,
-        contentType: streamResponse.headers.get("content-type"),
-        hostname: new URL(finalUrl).hostname
-    });
-
-    await streamResponse.body?.cancel();
-
-    if (!streamResponse.ok) {
-        throw new Error(
-            `SoundCloud Stream-Auflösung fehlgeschlagen: ${streamResponse.status}`
-        );
-    }
-
-    if (new URL(finalUrl).hostname === "api.soundcloud.com") {
-        throw new Error("SoundCloud hat keine CDN-Adresse geliefert.");
-    }
-
-    return finalUrl;
+    
 }
 
 function normalizeTracks(data) {
