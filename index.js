@@ -212,7 +212,95 @@ async function getTrackStream(track, accessToken) {
     }))
 }, null, 2));
 
-let streamUrl = streams.hls_aac_160_url;
+const candidates = [];
+
+// 1. HLS AAC – bisher bevorzugtes Format
+if (streams.hls_aac_160_url) {
+    candidates.push({
+        url: streams.hls_aac_160_url,
+        format: "HLS AAC 160"
+    });
+}
+
+// 2. HLS MP3
+if (streams.hls_mp3_128_url) {
+    candidates.push({
+        url: streams.hls_mp3_128_url,
+        format: "HLS MP3 128"
+    });
+}
+
+// 3. Weitere vollständige HLS-Transcodings
+if (Array.isArray(streams.transcodings)) {
+    for (const item of streams.transcodings) {
+        if (
+            item.format?.protocol === "hls" &&
+            item.url &&
+            !candidates.some(candidate => candidate.url === item.url)
+        ) {
+            candidates.push({
+                url: item.url,
+                format: item.format?.mime_type || "HLS"
+            });
+        }
+    }
+}
+
+if (!candidates.length) {
+    throw new Error("Kein geeigneter vollständiger Stream verfügbar.");
+}
+
+let finalUrl = null;
+
+for (const candidate of candidates) {
+    try {
+        console.log("[STREAM] Teste Format:", candidate.format);
+
+        const response = await fetch(candidate.url, {
+            method: "GET",
+            headers: {
+                "Authorization": `OAuth ${accessToken}`,
+                "Accept": "*/*"
+            },
+            redirect: "follow"
+        });
+
+        const resolvedUrl = response.url;
+        const contentType = response.headers.get("content-type");
+
+        await response.body?.cancel();
+
+        if (
+            response.ok &&
+            new URL(resolvedUrl).hostname !== "api.soundcloud.com" &&
+            contentType?.includes("mpegurl")
+        ) {
+            finalUrl = resolvedUrl;
+
+            console.log("[STREAM] Format erfolgreich:", {
+                format: candidate.format,
+                contentType,
+                hostname: new URL(finalUrl).hostname
+            });
+
+            break;
+        }
+
+        console.log("[STREAM] Format nicht verwendbar:", candidate.format);
+
+    } catch (error) {
+        console.log("[STREAM] Format fehlgeschlagen:", {
+            format: candidate.format,
+            error: error.message
+        });
+    }
+}
+
+if (!finalUrl) {
+    throw new Error("Kein verwendbarer HLS-Stream gefunden.");
+}
+
+return finalUrl;
 
 if (!streamUrl && Array.isArray(streams.transcodings)) {
     const hls = streams.transcodings.find(item =>
