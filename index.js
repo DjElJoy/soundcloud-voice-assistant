@@ -770,18 +770,89 @@ const AudioPlaybackFailedHandler = {
         return Alexa.getRequestType(handlerInput.requestEnvelope) ===
             "AudioPlayer.PlaybackFailed";
     },
-    handle(handlerInput) {
+
+    async handle(handlerInput) {
         const request = handlerInput.requestEnvelope.request;
 
         console.error("[AUDIO EVENT] PlaybackFailed", {
+            token: request.token,
             error: request.error,
             currentPlaybackState: request.currentPlaybackState
         });
 
+        const userId =
+            handlerInput.requestEnvelope.context.System.user.userId;
+
+        const failedToken = request.token;
+
+        if (!userId || !failedToken) {
+            console.log("[PLAYLIST ERROR] Benutzer oder Token fehlt");
+            return handlerInput.responseBuilder.getResponse();
+        }
+
+        try {
+            const result = await pool.query(
+                `SELECT tracks FROM alexa_playlists WHERE user_id = $1`,
+                [userId]
+            );
+
+            if (!result.rows.length) {
+                console.log("[PLAYLIST ERROR] Keine Playlist gefunden");
+                return handlerInput.responseBuilder.getResponse();
+            }
+
+            const tracks = result.rows[0].tracks;
+
+            const failedIndex = tracks.findIndex(
+                track => String(track.urn) === String(failedToken)
+            );
+
+            if (failedIndex === -1) {
+                console.log("[PLAYLIST ERROR] Titel nicht in Playlist gefunden");
+                return handlerInput.responseBuilder.getResponse();
+            }
+
+            const token = await getSoundCloudToken();
+
+            for (let i = failedIndex + 1; i < tracks.length; i++) {
+                const track = tracks[i];
+
+                try {
+                    console.log("[PLAYLIST ERROR] Prüfe nächsten Titel:", track.title);
+
+                    const streamUrl = await getTrackStream(track, token);
+
+                    await pool.query(
+                        `UPDATE alexa_playlists
+                         SET current_index = $1,
+                             last_enqueued_from_token = NULL,
+                             updated_at = CURRENT_TIMESTAMP
+                         WHERE user_id = $2`,
+                        [i + 1, userId]
+                    );
+
+                    console.log("[PLAYLIST ERROR] Starte Ersatz:", track.title);
+
+                    return await playTrack(handlerInput, track, streamUrl);
+
+                } catch (error) {
+                    console.log(
+                        "[PLAYLIST ERROR] Überspringe:",
+                        track.title,
+                        error.message
+                    );
+                }
+            }
+
+            console.log("[PLAYLIST ERROR] Kein weiterer abspielbarer Titel");
+
+        } catch (error) {
+            console.error("[PLAYLIST ERROR]", error);
+        }
+
         return handlerInput.responseBuilder.getResponse();
     }
 };
-
 const SystemExceptionHandler = {
     canHandle(handlerInput) {
         return Alexa.getRequestType(handlerInput.requestEnvelope) ===
