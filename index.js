@@ -426,6 +426,12 @@ async function skipPlaylistTrack(handlerInput, direction) {
     const currentToken =
         handlerInput.requestEnvelope.context.AudioPlayer?.token;
 
+console.log("[PLAYLIST CONTROL] Token-Diagnose:", {
+    currentToken,
+    audioPlayerContext: handlerInput.requestEnvelope.context.AudioPlayer,
+    requestType: Alexa.getRequestType(handlerInput.requestEnvelope)
+});
+    
     if (!currentToken) {
         return handlerInput.responseBuilder
             .speak("Ich kann den aktuellen Titel gerade nicht erkennen.")
